@@ -22,7 +22,12 @@ SNAP: dict[str, Any] = {
     "system": {"CPUUsage": 1, "Total": 10, "Free": 5},
     "dsl": {},
     "dsl_all": [],
-    "cellular": {},
+    "cellular": {
+        "INTF_IMEI": "350000000000000",
+        "USIM_IMSI": "222010000000000",
+        "USIM_ICCID": "8939000000000000000",
+        "Passthru_MacAddr": "00:11:22:33:44:55",
+    },
     "wan": {"ip": "1.2.3.4"},
     "sip": [{"line": 1, "number": "390000000", "registered": True, "enabled": True}],
     "wifi": {"5GHz": {"radio": True, "ssid": "Home-5"}},
@@ -44,7 +49,7 @@ SNAP: dict[str, Any] = {
 
 
 async def test_diagnostics_redacts_sensitive_data(hass: HomeAssistant) -> None:
-    """Password, serial, IPs, phone number and Wi-Fi names are redacted."""
+    """Password, serial, IPs, phone number, Wi-Fi names and SIM IDs are redacted."""
     entry = MockConfigEntry(domain=DOMAIN, data=DATA)
     entry.add_to_hass(hass)
     with (
@@ -66,3 +71,5 @@ async def test_diagnostics_redacts_sensitive_data(hass: HomeAssistant) -> None:
     assert diag["data"]["wifi"]["5GHz"]["ssid"] != "Home-5"
     assert diag["data"]["ssids"][0]["ssid"] != "Guest"
     assert diag["data"]["port_forwards"][0]["internal_client"] != "192.168.1.10"
+    for key in ("INTF_IMEI", "USIM_IMSI", "USIM_ICCID", "Passthru_MacAddr"):
+        assert diag["data"]["cellular"][key] == "**REDACTED**"

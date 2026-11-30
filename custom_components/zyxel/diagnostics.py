@@ -28,6 +28,10 @@ TO_REDACT = {
     "ssid",
     "internal_client",
     "X_ZYXEL_Ploam_Password",
+    "INTF_IMEI",
+    "USIM_IMSI",
+    "USIM_ICCID",
+    "Passthru_MacAddr",
 }
 
 
