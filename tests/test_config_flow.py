@@ -8,6 +8,7 @@ from homeassistant.config_entries import SOURCE_REAUTH, SOURCE_USER
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import selector
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.zyxel.api import ZyxelAuthError
@@ -21,12 +22,20 @@ _USER_INPUT = {
 _DEVICE = {"SerialNumber": "S220Y14105052", "ModelName": "DX3301-T0"}
 
 
+def _assert_password_masked(result: dict) -> None:
+    """The password field renders as a masked password input."""
+    field = result["data_schema"].schema[CONF_PASSWORD]
+    assert isinstance(field, selector.TextSelector)
+    assert field.config["type"] == selector.TextSelectorType.PASSWORD
+
+
 async def test_user_flow_creates_entry(hass: HomeAssistant) -> None:
     """A valid submission creates an entry keyed on the serial number."""
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": SOURCE_USER}
     )
     assert result["type"] is FlowResultType.FORM
+    _assert_password_masked(result)
 
     with (
         patch("custom_components.zyxel.config_flow._validate", return_value=_DEVICE),
@@ -75,6 +84,7 @@ async def test_reauth_flow_updates_password(hass: HomeAssistant) -> None:
     )
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "reauth_confirm"
+    _assert_password_masked(result)
 
     with (
         patch("custom_components.zyxel.config_flow._validate", return_value=_DEVICE),
@@ -105,3 +115,47 @@ async def test_options_flow_sets_scan_interval(hass: HomeAssistant) -> None:
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options[CONF_SCAN_INTERVAL] == 30
+
+
+async def test_user_flow_aborts_on_same_host(hass: HomeAssistant) -> None:
+    """A router already configured at the same host is not added twice."""
+    MockConfigEntry(domain=DOMAIN, data=_USER_INPUT).add_to_hass(hass)
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    with patch(
+        "custom_components.zyxel.config_flow._validate", return_value={}
+    ) as validate:
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], _USER_INPUT
+        )
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    validate.assert_not_called()
+
+
+async def test_reauth_flow_rejects_other_device(hass: HomeAssistant) -> None:
+    """Reauth aborts when the host now answers with another router's serial."""
+    entry = MockConfigEntry(
+        domain=DOMAIN, data=_USER_INPUT, unique_id=_DEVICE["SerialNumber"]
+    )
+    entry.add_to_hass(hass)
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": SOURCE_REAUTH, "entry_id": entry.entry_id},
+        data=entry.data,
+    )
+
+    with patch(
+        "custom_components.zyxel.config_flow._validate",
+        return_value={**_DEVICE, "SerialNumber": "OTHER"},
+    ):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {CONF_USERNAME: "homeassistant", CONF_PASSWORD: "newpass"},
+        )
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "unique_id_mismatch"
+    assert entry.data[CONF_PASSWORD] == "secret"
