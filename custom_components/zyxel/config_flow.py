@@ -14,6 +14,7 @@ from homeassistant.config_entries import (
 )
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import callback
+from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 
 from .api import ZyxelAuthError, ZyxelConnectionError, ZyxelDalClient
@@ -33,6 +34,10 @@ from .const import (
     MIN_SCAN_INTERVAL,
 )
 from .coordinator import ZyxelConfigEntry
+
+_PASSWORD_SELECTOR = selector.TextSelector(
+    selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+)
 
 
 async def _validate(hass: Any, data: Mapping[str, Any]) -> dict[str, Any]:
@@ -69,6 +74,7 @@ class ZyxelConfigFlow(ConfigFlow, domain=DOMAIN):
         """Handle the initial step."""
         errors: dict[str, str] = {}
         if user_input is not None:
+            self._async_abort_entries_match({CONF_HOST: user_input[CONF_HOST]})
             try:
                 device = await _validate(self.hass, user_input)
             except ZyxelAuthError:
@@ -89,7 +95,7 @@ class ZyxelConfigFlow(ConfigFlow, domain=DOMAIN):
                 {
                     vol.Required(CONF_HOST, default=DEFAULT_HOST): str,
                     vol.Required(CONF_USERNAME): str,
-                    vol.Required(CONF_PASSWORD): str,
+                    vol.Required(CONF_PASSWORD): _PASSWORD_SELECTOR,
                     vol.Optional(CONF_USE_HTTPS, default=DEFAULT_USE_HTTPS): bool,
                     vol.Optional(CONF_VERIFY_SSL, default=DEFAULT_VERIFY_SSL): bool,
                     vol.Optional(
@@ -115,12 +121,16 @@ class ZyxelConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             data = {**reauth_entry.data, **user_input}
             try:
-                await _validate(self.hass, data)
+                device = await _validate(self.hass, data)
             except ZyxelAuthError:
                 errors["base"] = "invalid_auth"
             except ZyxelConnectionError:
                 errors["base"] = "cannot_connect"
             else:
+                serial = device.get("SerialNumber")
+                if serial and reauth_entry.unique_id:
+                    await self.async_set_unique_id(serial)
+                    self._abort_if_unique_id_mismatch()
                 return self.async_update_reload_and_abort(reauth_entry, data=data)
 
         return self.async_show_form(
@@ -131,7 +141,7 @@ class ZyxelConfigFlow(ConfigFlow, domain=DOMAIN):
                         CONF_USERNAME,
                         default=reauth_entry.data.get(CONF_USERNAME),
                     ): str,
-                    vol.Required(CONF_PASSWORD): str,
+                    vol.Required(CONF_PASSWORD): _PASSWORD_SELECTOR,
                 }
             ),
             errors=errors,

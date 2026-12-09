@@ -31,7 +31,8 @@
     },
     "abort": {
       "already_configured": "This router is already configured",
-      "reauth_successful": "Re-authentication was successful"
+      "reauth_successful": "Re-authentication was successful",
+      "unique_id_mismatch": "The router at this address is a different device than the one configured"
     }
   },
   "options": {
