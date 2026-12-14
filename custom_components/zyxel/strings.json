@@ -16,6 +16,15 @@
           "track_devices": "Adds a presence device tracker for every LAN/Wi-Fi client (for 'who is home' automations). Leave off to avoid cluttering Home Assistant."
         }
       },
+      "reconfigure": {
+        "title": "Reconfigure Zyxel",
+        "description": "Change how Home Assistant reaches the router.",
+        "data": {
+          "host": "Host",
+          "use_https": "Use HTTPS",
+          "verify_ssl": "Verify SSL certificate"
+        }
+      },
       "reauth_confirm": {
         "title": "Re-authenticate Zyxel",
         "description": "The router rejected the stored credentials. Enter them again.",
@@ -32,6 +41,7 @@
     "abort": {
       "already_configured": "This router is already configured",
       "reauth_successful": "Re-authentication was successful",
+      "reconfigure_successful": "Reconfiguration was successful",
       "unique_id_mismatch": "The router at this address is a different device than the one configured"
     }
   },
