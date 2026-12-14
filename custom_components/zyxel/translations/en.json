@@ -95,5 +95,10 @@
       "port_forward": { "name": "Port forward {name}" },
       "led": { "name": "LEDs" }
     }
+  },
+  "exceptions": {
+    "action_failed": {
+      "message": "The router did not complete the action: {error}"
+    }
   }
 }

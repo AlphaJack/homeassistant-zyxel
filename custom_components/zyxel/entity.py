@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Awaitable
 from typing import Any
 
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
+from .api import ZyxelError
 from .const import DOMAIN, MANUFACTURER
 from .coordinator import ZyxelCoordinator
 
@@ -34,3 +37,14 @@ class ZyxelEntity(CoordinatorEntity[ZyxelCoordinator]):
     @property
     def _data(self) -> dict[str, Any]:
         return self.coordinator.data
+
+    async def _async_action(self, action: Awaitable[Any]) -> None:
+        """Run a router action and report a failure as a HomeAssistantError."""
+        try:
+            await action
+        except ZyxelError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="action_failed",
+                translation_placeholders={"error": str(err)},
+            ) from err

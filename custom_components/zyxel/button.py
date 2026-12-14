@@ -44,7 +44,7 @@ class ZyxelRebootButton(ZyxelEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         """Trigger a reboot."""
-        await self.coordinator.client.async_reboot()
+        await self._async_action(self.coordinator.client.async_reboot())
 
 
 class ZyxelWpsButton(ZyxelEntity, ButtonEntity):
@@ -65,4 +65,4 @@ class ZyxelWpsButton(ZyxelEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         """Start WPS pairing on this band."""
-        await self.coordinator.client.async_wps_pbc(self._band)
+        await self._async_action(self.coordinator.client.async_wps_pbc(self._band))
