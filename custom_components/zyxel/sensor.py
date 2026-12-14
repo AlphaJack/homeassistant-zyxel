@@ -23,11 +23,13 @@ from homeassistant.const import (
     UnitOfTemperature,
 )
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.typing import StateType
 from homeassistant.util import dt as dt_util
 from homeassistant.util.variance import ignore_variance
 
+from .const import CELL_IDENTIFIER_KEYS, DOMAIN
 from .coordinator import ZyxelConfigEntry, ZyxelCoordinator
 from .entity import ZyxelEntity
 
@@ -341,10 +343,19 @@ async def async_setup_entry(
     # diagnostic sensor, so a cellular model is fully covered even where a
     # curated sensor does not exist.
     for key, value in (data.get("cellular") or {}).items():
-        if key in _CURATED_CELL_KEYS:
+        if key in _CURATED_CELL_KEYS or key in CELL_IDENTIFIER_KEYS:
             continue
         if isinstance(value, (str, int, float, bool)):
             entities.append(ZyxelGenericCellSensor(coordinator, key))
+
+    # Remove identifier sensors that earlier versions created and a user enabled.
+    registry = er.async_get(hass)
+    serial = data.get("device", {}).get("SerialNumber", entry.entry_id)
+    for key in CELL_IDENTIFIER_KEYS:
+        if entity_id := registry.async_get_entity_id(
+            "sensor", DOMAIN, f"{serial}_cell_{key}"
+        ):
+            registry.async_remove(entity_id)
 
     async_add_entities(entities)
 

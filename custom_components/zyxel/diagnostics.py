@@ -8,6 +8,7 @@ from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 
+from .const import CELL_IDENTIFIER_KEYS
 from .coordinator import ZyxelConfigEntry
 
 TO_REDACT = {
@@ -28,10 +29,7 @@ TO_REDACT = {
     "ssid",
     "internal_client",
     "X_ZYXEL_Ploam_Password",
-    "INTF_IMEI",
-    "USIM_IMSI",
-    "USIM_ICCID",
-    "Passthru_MacAddr",
+    *CELL_IDENTIFIER_KEYS,
 }
 
 

@@ -27,3 +27,9 @@ DEFAULT_RELEASE_SESSION = False
 UPDATE_INTERVAL = timedelta(seconds=DEFAULT_SCAN_INTERVAL)
 
 MANUFACTURER = "Zyxel"
+
+# Cellular subscriber and hardware identifiers: redacted in diagnostics and
+# never turned into entities.
+CELL_IDENTIFIER_KEYS = frozenset(
+    {"INTF_IMEI", "USIM_IMSI", "USIM_ICCID", "Passthru_MacAddr"}
+)
