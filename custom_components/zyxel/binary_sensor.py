@@ -126,11 +126,6 @@ class ZyxelSipBinarySensor(ZyxelEntity, BinarySensorEntity):
         """Return True when the line is registered."""
         return bool(self._account().get("registered"))
 
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        """Expose the directory number for context."""
-        return {"number": self._account().get("number")}
-
 
 class ZyxelLanPortBinarySensor(ZyxelEntity, BinarySensorEntity):
     """Link state of a single LAN port."""
