@@ -69,6 +69,9 @@ To install by hand, copy `custom_components/zyxel` into
 Configure sets the poll interval (default 60 s, minimum 15 s) and can toggle
 device tracking later.
 
+If the router's address changes, choose *Reconfigure* on the integration to set a
+new host, HTTPS or certificate check without removing it.
+
 ### Recommended: a dedicated Administrator account
 Use an **Administrator**-group account. The router restricts a normal *User*
 account to a few pages (status, traffic, reboot), so WAN IP, Wi-Fi control, WPS,
