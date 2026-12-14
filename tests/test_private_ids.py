@@ -14,7 +14,6 @@ from .test_diagnostics import DATA, SNAP
 
 
 async def _setup(hass: HomeAssistant, entry: MockConfigEntry) -> None:
-    entry.add_to_hass(hass)
     with (
         patch("custom_components.zyxel.api.ZyxelDalClient.login", new=AsyncMock()),
         patch("custom_components.zyxel.api.ZyxelDalClient.logout", new=AsyncMock()),
@@ -29,6 +28,7 @@ async def _setup(hass: HomeAssistant, entry: MockConfigEntry) -> None:
 
 async def test_voip_line_hides_phone_number(hass: HomeAssistant) -> None:
     entry = MockConfigEntry(domain=DOMAIN, data=DATA)
+    entry.add_to_hass(hass)
     await _setup(hass, entry)
     entity_id = er.async_get(hass).async_get_entity_id(
         "binary_sensor", DOMAIN, "S1_voip_line_1"
@@ -37,3 +37,21 @@ async def test_voip_line_hides_phone_number(hass: HomeAssistant) -> None:
     assert state is not None
     assert "390000000" not in str(state.attributes)
     assert "number" not in state.attributes
+
+
+_IDS = ("INTF_IMEI", "USIM_IMSI", "USIM_ICCID", "Passthru_MacAddr")
+
+
+async def test_no_cellular_identifier_sensors(hass: HomeAssistant) -> None:
+    """Identifier sensors are not offered, and ones enabled earlier are removed."""
+    entry = MockConfigEntry(domain=DOMAIN, data=DATA)
+    entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    old = registry.async_get_or_create(
+        "sensor", DOMAIN, "S1_cell_INTF_IMEI", config_entry=entry
+    )
+    await _setup(hass, entry)
+
+    assert registry.async_get(old.entity_id) is None
+    for key in _IDS:
+        assert registry.async_get_entity_id("sensor", DOMAIN, f"S1_cell_{key}") is None
