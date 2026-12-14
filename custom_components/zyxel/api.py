@@ -149,6 +149,17 @@ class ZyxelDalClient:
             pt = pt.rstrip(b"\x00")
         return json.loads(pt.decode("utf-8"))
 
+    def _decode(self, data: Any) -> dict[str, Any]:
+        """Return a reply as a dict, decrypting it when the session is encrypted."""
+        try:
+            if self._encryption:
+                data = self._decrypt(data)
+        except (ValueError, KeyError, TypeError) as err:
+            raise ZyxelConnectionError("Unreadable reply") from err
+        if not isinstance(data, dict):
+            raise ZyxelConnectionError("Unreadable reply")
+        return data
+
     # -- HTTP helpers ---------------------------------------------------------
 
     async def _get_json(
@@ -167,6 +178,9 @@ class ZyxelDalClient:
                 return await resp.json(content_type=None)
         except (aiohttp.ClientError, TimeoutError) as err:
             raise _connection_error(err) from None
+        except ValueError as err:
+            # Not JSON, e.g. an HTML page from a device that is not a Zyxel.
+            raise ZyxelConnectionError("Unreadable reply") from err
 
     # -- login lifecycle ------------------------------------------------------
 
@@ -189,6 +203,8 @@ class ZyxelDalClient:
         except ZyxelAuthError as err:  # pragma: no cover - unusual
             raise ZyxelConnectionError("Login pre-flight failed") from err
 
+        if not isinstance(key_resp, dict):
+            raise ZyxelConnectionError("Unreadable reply")
         self._rsa_pem = key_resp.get("RSAPublicKey")
         if self._rsa_pem == "None":
             self._rsa_pem = None
@@ -200,7 +216,12 @@ class ZyxelDalClient:
             "currLang": "en",
             "RememberPassword": 0,
         }
-        body = self._encrypt(login_obj) if self._encryption else json.dumps(login_obj)
+        try:
+            body = (
+                self._encrypt(login_obj) if self._encryption else json.dumps(login_obj)
+            )
+        except ValueError as err:
+            raise ZyxelConnectionError("Unusable RSA public key") from err
         headers = {
             **_COMMON_HEADERS,
             "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
@@ -229,9 +250,10 @@ class ZyxelDalClient:
                 data = await resp.json(content_type=None)
         except (aiohttp.ClientError, TimeoutError) as err:
             raise _connection_error(err) from None
+        except ValueError as err:
+            raise ZyxelConnectionError("Unreadable reply") from err
 
-        if self._encryption:
-            data = self._decrypt(data)
+        data = self._decode(data)
         self.sessionkey = data.get("sessionkey")
         if not self.sessionkey:
             raise ZyxelAuthError("No session key returned")
@@ -275,7 +297,7 @@ class ZyxelDalClient:
             self.sessionkey = None
             await self.login()
             return await self._dal_get(oid, _retry=False)
-        return self._decrypt(data) if self._encryption else data
+        return self._decode(data)
 
     async def get_object(self, oid: str) -> Any:
         """Return the first ``Object`` for a DAL oid, or None."""
