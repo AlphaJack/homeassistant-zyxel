@@ -87,3 +87,11 @@ async def test_config_flow_shows_cannot_connect(
         )
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": "cannot_connect"}
+
+
+@pytest.mark.parametrize(("err", "message"), _ERRORS)
+async def test_logout_is_best_effort(err: Exception, message: str) -> None:
+    """Logout never raises, so it cannot mask the error that led to it."""
+    client = _client(err)
+    await client.logout()
+    assert client.sessionkey is None

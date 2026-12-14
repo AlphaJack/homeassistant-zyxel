@@ -277,7 +277,7 @@ class ZyxelDalClient:
                 timeout=self._timeout,
             ):
                 pass
-        except aiohttp.ClientError:  # pragma: no cover - best effort
+        except aiohttp.ClientError, TimeoutError:  # best effort
             pass
         finally:
             self.sessionkey = None
