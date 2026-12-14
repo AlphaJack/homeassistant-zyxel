@@ -11,7 +11,7 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import selector
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.zyxel.api import ZyxelAuthError
+from custom_components.zyxel.api import ZyxelAuthError, ZyxelConnectionError
 from custom_components.zyxel.const import CONF_SCAN_INTERVAL, DOMAIN
 
 _USER_INPUT = {
@@ -159,3 +159,80 @@ async def test_reauth_flow_rejects_other_device(hass: HomeAssistant) -> None:
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "unique_id_mismatch"
     assert entry.data[CONF_PASSWORD] == "secret"
+
+
+async def test_reconfigure_changes_host(hass: HomeAssistant) -> None:
+    """Reconfigure moves the entry to a new address and keeps the credentials."""
+    entry = MockConfigEntry(
+        domain=DOMAIN, data=_USER_INPUT, unique_id=_DEVICE["SerialNumber"]
+    )
+    entry.add_to_hass(hass)
+    result = await entry.start_reconfigure_flow(hass)
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "reconfigure"
+
+    with patch(
+        "custom_components.zyxel.config_flow._validate",
+        side_effect=ZyxelConnectionError("Timeout"),
+    ):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_HOST: "192.168.1.254"}
+        )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "cannot_connect"}
+
+    with (
+        patch("custom_components.zyxel.config_flow._validate", return_value=_DEVICE),
+        patch("custom_components.zyxel.async_setup_entry", return_value=True),
+    ):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_HOST: "192.168.1.254"}
+        )
+        await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data[CONF_HOST] == "192.168.1.254"
+    assert entry.data[CONF_PASSWORD] == "secret"
+
+
+async def test_reconfigure_rejects_other_device(hass: HomeAssistant) -> None:
+    """Reconfigure aborts when the new address answers with another router."""
+    entry = MockConfigEntry(
+        domain=DOMAIN, data=_USER_INPUT, unique_id=_DEVICE["SerialNumber"]
+    )
+    entry.add_to_hass(hass)
+    result = await entry.start_reconfigure_flow(hass)
+    with patch(
+        "custom_components.zyxel.config_flow._validate",
+        return_value={**_DEVICE, "SerialNumber": "OTHER"},
+    ):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_HOST: "192.168.1.254"}
+        )
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "unique_id_mismatch"
+    assert entry.data[CONF_HOST] == _USER_INPUT[CONF_HOST]
+
+
+async def test_reconfigure_rejects_host_of_other_entry(hass: HomeAssistant) -> None:
+    """Reconfigure aborts when another entry already uses the new address."""
+    entry = MockConfigEntry(
+        domain=DOMAIN, data=_USER_INPUT, unique_id=_DEVICE["SerialNumber"]
+    )
+    entry.add_to_hass(hass)
+    MockConfigEntry(
+        domain=DOMAIN, data={**_USER_INPUT, CONF_HOST: "192.168.1.254"}
+    ).add_to_hass(hass)
+    result = await entry.start_reconfigure_flow(hass)
+    with patch(
+        "custom_components.zyxel.config_flow._validate", return_value=_DEVICE
+    ) as validate:
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_HOST: "192.168.1.254"}
+        )
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    validate.assert_not_called()

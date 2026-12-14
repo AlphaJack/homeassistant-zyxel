@@ -148,6 +148,48 @@ class ZyxelConfigFlow(ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Change how the router is reached, e.g. after its address changed."""
+        errors: dict[str, str] = {}
+        entry = self._get_reconfigure_entry()
+        if user_input is not None:
+            if user_input[CONF_HOST] != entry.data[CONF_HOST]:
+                self._async_abort_entries_match({CONF_HOST: user_input[CONF_HOST]})
+            data = {**entry.data, **user_input}
+            try:
+                device = await _validate(self.hass, data)
+            except ZyxelAuthError:
+                errors["base"] = "invalid_auth"
+            except ZyxelConnectionError:
+                errors["base"] = "cannot_connect"
+            else:
+                serial = device.get("SerialNumber")
+                if serial and entry.unique_id:
+                    await self.async_set_unique_id(serial)
+                    self._abort_if_unique_id_mismatch()
+                return self.async_update_reload_and_abort(entry, data=data)
+
+        current = {**entry.data, **(user_input or {})}
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_HOST, default=current[CONF_HOST]): str,
+                    vol.Optional(
+                        CONF_USE_HTTPS,
+                        default=current.get(CONF_USE_HTTPS, DEFAULT_USE_HTTPS),
+                    ): bool,
+                    vol.Optional(
+                        CONF_VERIFY_SSL,
+                        default=current.get(CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL),
+                    ): bool,
+                }
+            ),
+            errors=errors,
+        )
+
     @staticmethod
     @callback
     def async_get_options_flow(config_entry: ZyxelConfigEntry) -> OptionsFlow:
