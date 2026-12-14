@@ -11,15 +11,19 @@ from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 
-from custom_components.zyxel.api import ZyxelConnectionError, ZyxelDalClient
+from custom_components.zyxel.api import (
+    ZyxelAuthError,
+    ZyxelConnectionError,
+    ZyxelDalClient,
+)
 from custom_components.zyxel.const import DOMAIN
 
 _HTML = ValueError("Expecting value: line 1 column 1 (char 0)")
 
 
 class _Resp:
-    def __init__(self, body: Any) -> None:
-        self.status = 200
+    def __init__(self, body: Any, status: int = 200) -> None:
+        self.status = status
         self._body = body
 
     async def __aenter__(self) -> _Resp:
@@ -118,3 +122,33 @@ async def test_config_flow_shows_cannot_connect(hass: HomeAssistant) -> None:
         )
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": "cannot_connect"}
+
+
+async def test_write_without_rsa_key() -> None:
+    """An encrypted session without a key fails cleanly instead of asserting."""
+    client = ZyxelDalClient(_session({}), "router.test", "u", "p")
+    client.sessionkey = "key"
+    client._encryption = True
+    with pytest.raises(ZyxelConnectionError, match="No RSA public key"):
+        await client.async_set_led(True)
+
+
+@pytest.mark.parametrize(
+    ("reply", "message"),
+    [
+        pytest.param({"result": "Invalid"}, "Login rejected: Invalid", id="json"),
+        pytest.param(_HTML, "Login rejected: HTTP 401", id="html"),
+        pytest.param(["a", "list"], "Login rejected: HTTP 401", id="list"),
+    ],
+)
+async def test_rejected_login_reason(reply: Any, message: str) -> None:
+    session = _session(
+        {"GetInfoNoLogin": {}, "getRSAPublickKey": {"RSAPublicKey": "None"}}
+    )
+    answer = session.post.side_effect
+    session.post.side_effect = lambda *a, **k: (
+        _Resp(reply, status=401) if "UserLogin" in a[0] else answer(*a, **k)
+    )
+    client = ZyxelDalClient(session, "router.test", "u", "p")
+    with pytest.raises(ZyxelAuthError, match=message):
+        await client.login()

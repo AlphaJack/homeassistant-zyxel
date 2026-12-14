@@ -74,7 +74,10 @@ async def test_tracking_off_by_default(hass: HomeAssistant) -> None:
 async def test_tracking_opt_in_creates_trackers(hass: HomeAssistant) -> None:
     """Enabling the option creates one tracker per client."""
     entry = await _setup(hass, {**_BASE, CONF_TRACK_DEVICES: True})
-    assert set(_trackers(hass, entry)) == {"AA:BB:CC:00:00:01", "AA:BB:CC:00:00:02"}
+    assert set(_trackers(hass, entry)) == {
+        f"{entry.entry_id}_AA:BB:CC:00:00:01",
+        f"{entry.entry_id}_AA:BB:CC:00:00:02",
+    }
 
 
 async def test_tracker_exposes_wifi_stats(hass: HomeAssistant) -> None:
@@ -87,3 +90,48 @@ async def test_tracker_exposes_wifi_stats(hass: HomeAssistant) -> None:
     assert attrs["connection"] == "Wi-Fi 5GHz"
     assert "snr" not in attrs
     assert "rssi" in ZyxelDeviceScanner._unrecorded_attributes
+
+
+async def test_two_routers_track_the_same_client(hass: HomeAssistant) -> None:
+    """A client seen by two routers gets one tracker per router."""
+    first = await _setup(hass, {**_BASE, CONF_TRACK_DEVICES: True})
+    second = await _setup(
+        hass, {**_BASE, CONF_HOST: "192.168.1.2", CONF_TRACK_DEVICES: True}
+    )
+    assert len(_trackers(hass, first)) == 2
+    assert len(_trackers(hass, second)) == 2
+
+
+async def test_migrates_bare_mac_unique_ids(hass: HomeAssistant) -> None:
+    """Trackers from 1.1 entries keep their entity ID under the scoped unique ID."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={**_BASE, CONF_TRACK_DEVICES: True},
+        unique_id="S1",
+        version=1,
+        minor_version=1,
+    )
+    entry.add_to_hass(hass)
+    reg = er.async_get(hass)
+    old = reg.async_get_or_create(
+        "device_tracker", DOMAIN, "AA:BB:CC:00:00:01", config_entry=entry
+    )
+    other = reg.async_get_or_create("switch", DOMAIN, "S1_led", config_entry=entry)
+    with (
+        patch("custom_components.zyxel.api.ZyxelDalClient.login", new=AsyncMock()),
+        patch("custom_components.zyxel.api.ZyxelDalClient.logout", new=AsyncMock()),
+        patch(
+            "custom_components.zyxel.api.ZyxelDalClient.async_get_status",
+            new=AsyncMock(return_value=SNAP),
+        ),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+    assert entry.minor_version == 2
+    assert reg.async_get(old.entity_id).unique_id == "S1_AA:BB:CC:00:00:01"
+    assert reg.async_get(other.entity_id).unique_id == "S1_led"
+    assert set(_trackers(hass, entry)) == {
+        "S1_AA:BB:CC:00:00:01",
+        "S1_AA:BB:CC:00:00:02",
+    }

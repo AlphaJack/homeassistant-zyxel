@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
+from typing import Any
 
 import aiohttp
 from homeassistant.const import (
@@ -11,7 +12,8 @@ from homeassistant.const import (
     CONF_USERNAME,
     Platform,
 )
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 
 from .api import ZyxelDalClient
@@ -26,6 +28,7 @@ from .const import (
     DEFAULT_VERIFY_SSL,
 )
 from .coordinator import ZyxelConfigEntry, ZyxelCoordinator
+from .device_tracker import tracker_unique_id
 
 PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
@@ -34,6 +37,23 @@ PLATFORMS: list[Platform] = [
     Platform.SENSOR,
     Platform.SWITCH,
 ]
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: ZyxelConfigEntry) -> bool:
+    """Migrate an entry created by an older version."""
+    if entry.version > 1:
+        return False
+    if entry.minor_version < 2:
+        # 1.2 scopes device tracker unique IDs, which were the bare MAC.
+        @callback
+        def _scope_tracker(entity: er.RegistryEntry) -> dict[str, Any] | None:
+            if entity.domain != Platform.DEVICE_TRACKER or "_" in entity.unique_id:
+                return None
+            return {"new_unique_id": tracker_unique_id(entry, entity.unique_id)}
+
+        await er.async_migrate_entries(hass, entry.entry_id, _scope_tracker)
+        hass.config_entries.async_update_entry(entry, minor_version=2)
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ZyxelConfigEntry) -> bool:

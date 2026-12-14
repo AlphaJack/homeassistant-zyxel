@@ -124,7 +124,8 @@ class ZyxelDalClient:
         padded = padder.update(body) + padder.finalize()
         enc = Cipher(algorithms.AES(self._aes_key), modes.CBC(iv[:16])).encryptor()
         content = enc.update(padded) + enc.finalize()
-        assert self._rsa_pem is not None
+        if self._rsa_pem is None:
+            raise ZyxelConnectionError("No RSA public key")
         pub = load_pem_public_key(self._rsa_pem.encode())
         enc_key = pub.encrypt(  # type: ignore[union-attr]
             base64.b64encode(self._aes_key), asym_padding.PKCS1v15()
@@ -238,9 +239,14 @@ class ZyxelDalClient:
             ) as resp:
                 if resp.status != 200:
                     try:
-                        reason = (await resp.json(content_type=None)).get("result")
-                    except Exception:  # noqa: BLE001
-                        reason = f"HTTP {resp.status}"
+                        reply = await resp.json(content_type=None)
+                    except ValueError:
+                        reply = None
+                    reason = (
+                        reply.get("result")
+                        if isinstance(reply, dict)
+                        else f"HTTP {resp.status}"
+                    )
                     # "Duplicated login" means another session already holds this
                     # username (the router allows one per user). Credentials are
                     # fine, so treat it as transient rather than an auth failure.
