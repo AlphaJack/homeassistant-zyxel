@@ -77,7 +77,9 @@ class ZyxelWifiRadioSwitch(ZyxelEntity, SwitchEntity):
         await self._set(False)
 
     async def _set(self, enabled: bool) -> None:
-        await self.coordinator.client.async_set_wifi_radio(self._band, enabled)
+        await self._async_action(
+            self.coordinator.client.async_set_wifi_radio(self._band, enabled)
+        )
         await self.coordinator.async_request_refresh()
 
 
@@ -123,7 +125,9 @@ class ZyxelSsidSwitch(ZyxelEntity, SwitchEntity):
         await self._set(False)
 
     async def _set(self, enabled: bool) -> None:
-        await self.coordinator.client.async_set_ssid(self._index, enabled)
+        await self._async_action(
+            self.coordinator.client.async_set_ssid(self._index, enabled)
+        )
         await self.coordinator.async_request_refresh()
 
 
@@ -178,7 +182,9 @@ class ZyxelPortForwardSwitch(ZyxelEntity, SwitchEntity):
         await self._set(False)
 
     async def _set(self, enabled: bool) -> None:
-        await self.coordinator.client.async_set_port_forward(self._index, enabled)
+        await self._async_action(
+            self.coordinator.client.async_set_port_forward(self._index, enabled)
+        )
         await self.coordinator.async_request_refresh()
 
 
@@ -211,5 +217,5 @@ class ZyxelLedSwitch(ZyxelEntity, SwitchEntity):
         await self._set(False)
 
     async def _set(self, enabled: bool) -> None:
-        await self.coordinator.client.async_set_led(enabled)
+        await self._async_action(self.coordinator.client.async_set_led(enabled))
         await self.coordinator.async_request_refresh()

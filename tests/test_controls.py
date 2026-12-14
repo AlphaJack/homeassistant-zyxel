@@ -6,11 +6,14 @@ from contextlib import ExitStack
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
+import pytest
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.zyxel.api import ZyxelAuthError, ZyxelConnectionError
 from custom_components.zyxel.const import DOMAIN
 
 SNAPSHOT: dict[str, Any] = {
@@ -186,3 +189,39 @@ async def test_led_switch_calls_api(hass: HomeAssistant) -> None:
     finally:
         SNAPSHOT.pop("led")
     mocks["async_set_led"].assert_awaited_once_with(False)
+
+
+@pytest.mark.parametrize(
+    ("method", "domain", "service", "uid"),
+    [
+        ("async_set_wifi_radio", "switch", "turn_off", "DX1_wifi_5GHz"),
+        ("async_set_ssid", "switch", "turn_off", "DX1_ssid_2"),
+        ("async_set_port_forward", "switch", "turn_off", "DX1_port_forward_4"),
+        ("async_wps_pbc", "button", "press", "DX1_wps_2.4GHz"),
+        ("async_reboot", "button", "press", "DX1_reboot"),
+    ],
+)
+@pytest.mark.parametrize(
+    "error", [ZyxelConnectionError("Timeout"), ZyxelAuthError("Login rejected")]
+)
+async def test_failed_action_raises_translated_error(
+    hass: HomeAssistant,
+    method: str,
+    domain: str,
+    service: str,
+    uid: str,
+    error: Exception,
+) -> None:
+    """A router failure reaches the user as a translated HomeAssistantError."""
+    with ExitStack() as stack:
+        mocks = _mock_client(stack)
+        mocks[method].side_effect = error
+        entry = await _add_entry(hass)
+        entity_id = _uid_to_entity(hass, entry, uid)
+        with pytest.raises(HomeAssistantError) as exc_info:
+            await hass.services.async_call(
+                domain, service, {"entity_id": entity_id}, blocking=True
+            )
+    assert exc_info.value.translation_domain == DOMAIN
+    assert exc_info.value.translation_key == "action_failed"
+    assert exc_info.value.translation_placeholders == {"error": str(error)}

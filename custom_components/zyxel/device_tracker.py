@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 from homeassistant.components.device_tracker import ScannerEntity, SourceType
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
@@ -17,6 +18,11 @@ from .const import CONF_TRACK_DEVICES, DEFAULT_TRACK_DEVICES
 from .coordinator import ZyxelConfigEntry, ZyxelCoordinator
 
 PARALLEL_UPDATES = 0
+
+
+def tracker_unique_id(entry: ConfigEntry, mac: str) -> str:
+    """Scope a client's MAC to the router, so two routers can track one client."""
+    return f"{entry.unique_id or entry.entry_id}_{mac}"
 
 
 async def async_setup_entry(
@@ -89,7 +95,12 @@ class ZyxelDeviceScanner(ScannerEntity):
         """Initialise the scanner entity."""
         self.coordinator = coordinator
         self._mac = mac
-        self._attr_unique_id = mac
+        self._unique_id = tracker_unique_id(coordinator.config_entry, mac)
+
+    @property
+    def unique_id(self) -> str:
+        """Return the router-scoped unique ID (ScannerEntity uses the bare MAC)."""
+        return self._unique_id
 
     def _host(self) -> dict[str, Any]:
         for host in self.coordinator.data.get("hosts", []):
